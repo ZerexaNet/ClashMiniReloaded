@@ -60,7 +60,7 @@ jobs:
           Copy-Item build/ClashMini.exe, README.md, LICENSE $dir/
           # marker file: keep all data next to the exe
           Set-Content -Path "$dir/portable" -Value 'Delete this file to store data in %LOCALAPPDATA%\ClashMiniReloaded instead.'
-          Set-Content -Path "$dir/core/README.txt" -Value 'Put mihomo.exe (or mihomo-windows-amd64.exe) here.'
+          Set-Content -Path "$dir/core/README.txt" -Value 'mihomo is downloaded here automatically on first start. You can also put mihomo.exe here yourself.'
           Compress-Archive -Path $dir -DestinationPath "dist/ClashMini-$label-portable-x64.zip"
           Remove-Item -Recurse $dir
 

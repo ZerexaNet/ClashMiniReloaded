@@ -11,6 +11,7 @@
 #include <shellapi.h>
 #include <bcrypt.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -22,6 +23,8 @@
 #define RUN_VALUE        L"ClashMiniReloaded"
 #define DEFAULT_WEBUI    L"https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip"
 #define WEBUI_OPEN_TPL   L"http://{host}:{port}/ui/#/setup?hostname={host}&port={port}&secret={secret}"
+#define MIHOMO_RELEASES  L"https://github.com/MetaCubeX/mihomo/releases"
+#define CORE_RETRY_MS    (10ULL * 60 * 1000)
 #define UPDATE_CHECK_MS  (10 * 60 * 1000)
 #define FAIL_RETRY_MS    (30ULL * 60 * 1000)
 #define MAX_PROFILES     200
@@ -38,6 +41,7 @@ enum {
     WM_APP_ALREADY,
     WM_APP_WEBUI_DONE,
     WM_APP_QUIT,
+    WM_APP_CORE_DL_DONE,
 };
 
 enum { TIMER_UPDATE = 1, TIMER_DEBOUNCE, TIMER_TRAY, TIMER_OPEN_UI };
@@ -45,7 +49,7 @@ enum { TIMER_UPDATE = 1, TIMER_DEBOUNCE, TIMER_TRAY, TIMER_OPEN_UI };
 enum {
     ID_STATUS = 100, ID_SYSPROXY, ID_DASHBOARD, ID_WEBUI_ENABLE, ID_WEBUI_UPDATE, ID_UPDATE_SUBS,
     ID_ADD_SUB, ID_EDIT_PROFILE, ID_OPEN_DIR, ID_OPEN_DATA, ID_START, ID_RESTART, ID_STOP, ID_LOG,
-    ID_SETTINGS, ID_AUTOSTART, ID_EXIT,
+    ID_SETTINGS, ID_AUTOSTART, ID_EXIT, ID_UPDATE_CORE,
     ID_PROFILE_BASE = 1000,
 };
 
@@ -59,7 +63,9 @@ enum {
     S_AUTOSTART, S_EXIT, S_ERROR, S_ERR_NO_CORE, S_ERR_NO_PROFILE, S_ERR_PROFILE_MISSING,
     S_ERR_START, S_CORE_EXITED, S_APPLIED, S_APPLY_FAILED, S_NO_PORT, S_NO_UI, S_SUB_FAILED,
     S_SUB_DONE, S_SUB_DONE_FMT, S_SUB_BUSY, S_NO_SUBS, S_NOT_CLASH, S_ALREADY_RUNNING, S_NO_LOG,
-    S_DLG_TITLE, S_DLG_NAME, S_DLG_URL, S_DLG_HINT, S_BTN_OK, S_BTN_CANCEL, S_ERR_INPUT, S_COUNT
+    S_DLG_TITLE, S_DLG_NAME, S_DLG_URL, S_DLG_HINT, S_BTN_OK, S_BTN_CANCEL, S_ERR_INPUT,
+    S_UPDATE_CORE, S_CORE_DOWNLOADING, S_CORE_READY, S_CORE_UPTODATE, S_CORE_DL_FAILED,
+    S_CORE_DL_HINT, S_CORE_CUSTOM, S_CORE_NO_EXE, S_COUNT
 };
 
 static const wchar_t *const kStrZh[S_COUNT] = {
@@ -115,6 +121,14 @@ static const wchar_t *const kStrZh[S_COUNT] = {
     [S_BTN_OK] = L"确定",
     [S_BTN_CANCEL] = L"取消",
     [S_ERR_INPUT] = L"请输入以 http:// 或 https:// 开头的订阅链接。",
+    [S_UPDATE_CORE] = L"更新内核",
+    [S_CORE_DOWNLOADING] = L"正在从 GitHub 下载 mihomo 内核…",
+    [S_CORE_READY] = L"内核已就绪：mihomo %ls",
+    [S_CORE_UPTODATE] = L"内核已是最新版本：mihomo %ls",
+    [S_CORE_DL_FAILED] = L"内核下载失败",
+    [S_CORE_DL_HINT] = L"可以在设置里填写 GitHubProxy 加速，或手动把 mihomo.exe 放进数据目录的 core 文件夹。",
+    [S_CORE_CUSTOM] = L"设置里指定了 Core，不会自动更新它。",
+    [S_CORE_NO_EXE] = L"压缩包里找不到内核程序。",
 };
 
 static const wchar_t *const kStrEn[S_COUNT] = {
@@ -170,6 +184,14 @@ static const wchar_t *const kStrEn[S_COUNT] = {
     [S_BTN_OK] = L"OK",
     [S_BTN_CANCEL] = L"Cancel",
     [S_ERR_INPUT] = L"Enter a subscription URL starting with http:// or https://.",
+    [S_UPDATE_CORE] = L"Update Core",
+    [S_CORE_DOWNLOADING] = L"Downloading the mihomo core from GitHub…",
+    [S_CORE_READY] = L"Core ready: mihomo %ls",
+    [S_CORE_UPTODATE] = L"Core is up to date: mihomo %ls",
+    [S_CORE_DL_FAILED] = L"Core download failed",
+    [S_CORE_DL_HINT] = L"Set GitHubProxy in the settings, or put mihomo.exe into the core folder of the data folder yourself.",
+    [S_CORE_CUSTOM] = L"Core is set in the settings, so it is not updated automatically.",
+    [S_CORE_NO_EXE] = L"No core executable found in the archive.",
 };
 
 static const wchar_t kIniZh[] =
@@ -179,6 +201,10 @@ static const wchar_t kIniZh[] =
     L"Profile=\r\n"
     L"; 内核路径，留空则在数据目录、程序目录及其 core 子目录中查找 mihomo*.exe / clash*.exe\r\n"
     L"Core=\r\n"
+    L"; 找不到内核时自动从 GitHub (MetaCubeX/mihomo) 下载最新版：1 开，0 关\r\n"
+    L"CoreAutoDownload=1\r\n"
+    L"; GitHub 下载加速前缀，用于下载内核和内置面板，例如 https://ghfast.top/\r\n"
+    L"GitHubProxy=\r\n"
     L"; 系统代理：1 开，0 关\r\n"
     L"SystemProxy=0\r\n"
     L"; 订阅自动更新间隔 (小时)，0 表示不自动更新\r\n"
@@ -210,6 +236,10 @@ static const wchar_t kIniEn[] =
     L"Profile=\r\n"
     L"; Path to the core. Empty: look for mihomo*.exe / clash*.exe in the data folder, the program folder and their core subfolders\r\n"
     L"Core=\r\n"
+    L"; Download the latest mihomo from GitHub (MetaCubeX/mihomo) when no core is found: 1 on, 0 off\r\n"
+    L"CoreAutoDownload=1\r\n"
+    L"; Prefix for GitHub downloads (core and built-in dashboard), e.g. a mirror like https://ghfast.top/\r\n"
+    L"GitHubProxy=\r\n"
     L"; System proxy: 1 on, 0 off\r\n"
     L"SystemProxy=0\r\n"
     L"; Subscription auto-update interval in hours, 0 disables\r\n"
@@ -286,6 +316,18 @@ typedef struct {
 } WebUIJob;
 
 typedef struct {
+    wchar_t ghproxy[512], ua[256], dataDir[MAX_PATH], arch[32];
+    wchar_t current[MAX_PATH];  /* core in use, "" if none: skip the download when it is already current */
+    wchar_t target[MAX_PATH];   /* where the new core goes */
+    wchar_t newExe[MAX_PATH];   /* downloaded core, moved over target by the UI thread */
+    int proxyPort;
+    HANDLE hJob;
+    BOOL manual;
+    int result;                 /* 0 failed, 1 downloaded, 2 already current */
+    wchar_t version[64], msg[512];
+} CoreJob;
+
+typedef struct {
     wchar_t file[MAX_PATH];
     wchar_t url[4096];
 } AddSubData;
@@ -328,7 +370,8 @@ static ULONGLONG g_profileMtime;
 
 static BOOL g_applyBusy, g_applyPending;
 static BOOL g_updateBusy, g_updateManual;
-static BOOL g_webuiBusy;
+static BOOL g_webuiBusy, g_coreDlBusy;
+static ULONGLONG g_coreDlFailTick;
 static wchar_t g_activateAfterUpdate[MAX_PATH];
 static FailRec g_fails[MAX_FAILS];
 
@@ -826,6 +869,175 @@ static void BuildCoreArgs(const ConfigInfo *cfg, const CoreCaps *caps, wchar_t *
     }
 }
 
+/* ------------------------------------------------------------------------ core download */
+
+static void UserAgent(wchar_t *out, size_t n);
+
+/* Applies the GitHubProxy prefix (a download mirror) to github.com URLs. */
+static void GitHubUrl(const wchar_t *url, wchar_t *out, size_t n)
+{
+    wchar_t prefix[512];
+    IniGet(L"GitHubProxy", L"", prefix, ARRAYSIZE(prefix));
+    if (prefix[0] && !_wcsnicmp(url, L"https://github.com/", 19))
+        Fmt(out, n, L"%ls%ls", prefix, url);
+    else
+        lstrcpynW(out, url, (int)n);
+}
+
+static const wchar_t *CoreArch(void)
+{
+    typedef BOOL (WINAPI *IsWow64Process2Fn)(HANDLE, USHORT *, USHORT *);
+    IsWow64Process2Fn fn = (IsWow64Process2Fn)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "IsWow64Process2");
+    USHORT proc = 0, native = 0;
+    if (fn && fn(GetCurrentProcess(), &proc, &native) && native == IMAGE_FILE_MACHINE_ARM64) return L"arm64";
+    return L"amd64-compatible";   /* runs on every x64 CPU */
+}
+
+/* Finds the first .exe in dir or one level below it. */
+static BOOL FindExe(const wchar_t *dir, wchar_t *out, int depth)
+{
+    wchar_t pat[MAX_PATH], p[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    BOOL found = FALSE;
+    PathJoin(pat, MAX_PATH, dir, L"*");
+    h = FindFirstFileW(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return FALSE;
+    do {
+        if (fd.cFileName[0] == L'.') continue;
+        PathJoin(p, MAX_PATH, dir, fd.cFileName);
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && EndsWithI(fd.cFileName, L".exe")) {
+            lstrcpynW(out, p, MAX_PATH);
+            found = TRUE;
+        } else if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && depth > 0) {
+            found = FindExe(p, out, depth - 1);
+        }
+    } while (!found && FindNextFileW(h, &fd));
+    FindClose(h);
+    return found;
+}
+
+static int DownloadCore(CoreJob *j)
+{
+    wchar_t url[1024], gh[1024], zip[MAX_PATH], tmp[MAX_PATH], exe[MAX_PATH], sys[MAX_PATH], cmd[4 * MAX_PATH];
+    wchar_t *msg = j->msg;
+    int msgLen = ARRAYSIZE(j->msg), i = 0;
+    char ver[64], *out = NULL;
+    const char *s;
+    DWORD code = 1;
+    HttpBuf b;
+    BOOL ok;
+
+    /* the latest release publishes its tag in version.txt, so no GitHub API (and no rate limit) is needed */
+    GitHubUrl(MIHOMO_RELEASES L"/latest/download/version.txt", gh, ARRAYSIZE(gh));
+    if (!DownloadUrl(gh, j->ua, j->proxyPort, &b, msg, msgLen)) return 0;
+    for (s = b.data; *s == ' ' || *s == '\r' || *s == '\n' || *s == '\t'; s++) {}
+    while (i < 63 && ((*s >= '0' && *s <= '9') || (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || *s == '.' || *s == '-'))
+        ver[i++] = *s++;
+    ver[i] = 0;
+    HttpBuf_Free(&b);
+    if (ver[0] != 'v' || i < 2) {
+        lstrcpynW(msg, L"unexpected version.txt", msgLen);
+        return 0;
+    }
+    Utf8ToWide(ver, j->version, ARRAYSIZE(j->version));
+
+    if (j->current[0]) {   /* `core -v` prints e.g. "Mihomo Meta v1.19.34 windows amd64 ..." */
+        wchar_t err[128];
+        Fmt(cmd, ARRAYSIZE(cmd), L"\"%ls\" -v", j->current);
+        if (Run_Capture(cmd, j->dataDir, j->hJob, 15000, &code, &out, err, ARRAYSIZE(err)) && out) {
+            char needle[80];
+            sprintf(needle, "%s ", ver);
+            ok = strstr(out, needle) != NULL;
+            free(out);
+            out = NULL;
+            if (ok) return 2;
+        }
+        free(out);
+        out = NULL;
+    }
+
+    Fmt(url, ARRAYSIZE(url), MIHOMO_RELEASES L"/download/%ls/mihomo-windows-%ls-%ls.zip", j->version, j->arch, j->version);
+    GitHubUrl(url, gh, ARRAYSIZE(gh));
+    if (!DownloadUrl(gh, j->ua, j->proxyPort, &b, msg, msgLen)) return 0;
+    PathJoin(zip, MAX_PATH, j->dataDir, L"core.zip.download");
+    PathJoin(tmp, MAX_PATH, j->dataDir, L"core.download");
+    ok = WriteWholeFile(zip, b.data, b.size, msg, msgLen);
+    HttpBuf_Free(&b);
+    if (!ok) return 0;
+
+    RemoveTree(tmp);
+    CreateDirectoryW(tmp, NULL);
+    GetSystemDirectoryW(sys, MAX_PATH);
+    Fmt(cmd, ARRAYSIZE(cmd), L"\"%ls\\tar.exe\" -xf \"%ls\" -C \"%ls\"", sys, zip, tmp);
+    ok = Run_Capture(cmd, j->dataDir, j->hJob, 120000, &code, &out, msg, msgLen);
+    DeleteFileW(zip);
+    if (ok && code != 0) {
+        ExtractCoreError(out, msg, msgLen);
+        if (!msg[0]) Fmt(msg, msgLen, L"tar exit code %lu", code);
+        ok = FALSE;
+    }
+    free(out);
+    if (ok && !FindExe(tmp, exe, 1)) {
+        lstrcpynW(msg, T(S_CORE_NO_EXE), msgLen);
+        ok = FALSE;
+    }
+    if (ok) {
+        Fmt(j->newExe, MAX_PATH, L"%ls.new", j->target);
+        if (!MoveFileExW(exe, j->newExe, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+            FormatWinErr(msg, msgLen, GetLastError(), NULL);
+            ok = FALSE;
+        }
+    }
+    RemoveTree(tmp);
+    return ok ? 1 : 0;
+}
+
+static DWORD WINAPI CoreDownloadThread(LPVOID param)
+{
+    CoreJob *j = (CoreJob *)param;
+    j->result = DownloadCore(j);
+    if (!PostMessageW(g_hwnd, WM_APP_CORE_DL_DONE, 0, (LPARAM)j)) free(j);
+    return 0;
+}
+
+/* manual: "Update Core" from the menu; otherwise the core is fetched because none was found. */
+static void StartCoreDownload(BOOL manual)
+{
+    wchar_t cfg[MAX_PATH], coreDir[MAX_PATH];
+    CoreJob *j;
+    HANDLE t;
+
+    if (g_coreDlBusy) return;
+    IniGet(L"Core", L"", cfg, MAX_PATH);
+    if (cfg[0]) {
+        if (manual) Notify(T(S_UPDATE_CORE), T(S_CORE_CUSTOM), FALSE);
+        return;
+    }
+    j = (CoreJob *)calloc(1, sizeof *j);
+    if (!j) return;
+    PathJoin(coreDir, MAX_PATH, g_dataDir, L"core");
+    CreateDirectoryW(coreDir, NULL);
+    /* replace the core we use when it lives in <data>\core; otherwise drop mihomo.exe there,
+     * which FindCore prefers over copies elsewhere */
+    if (FindCore(j->current) && !_wcsnicmp(j->current, coreDir, wcslen(coreDir)) &&
+        j->current[wcslen(coreDir)] == L'\\')
+        lstrcpynW(j->target, j->current, MAX_PATH);
+    else
+        PathJoin(j->target, MAX_PATH, coreDir, L"mihomo.exe");
+    lstrcpynW(j->dataDir, g_dataDir, MAX_PATH);
+    lstrcpynW(j->arch, CoreArch(), ARRAYSIZE(j->arch));
+    UserAgent(j->ua, ARRAYSIZE(j->ua));
+    j->proxyPort = g_coreRunning ? ProxyPort(&g_running) : 0;
+    j->hJob = g_job;
+    j->manual = manual;
+    t = CreateThread(NULL, 0, CoreDownloadThread, j, 0, NULL);
+    if (!t) { free(j); return; }
+    CloseHandle(t);
+    g_coreDlBusy = TRUE;
+    Notify(APP_TITLE, T(S_CORE_DOWNLOADING), FALSE);
+}
+
 static VOID CALLBACK OnCoreExitCb(PVOID ctx, BOOLEAN timedOut)
 {
     (void)timedOut;
@@ -838,7 +1050,15 @@ static BOOL StartCore(BOOL quiet)
 
     if (g_coreProc) return TRUE;
     if (!FindCore(g_coreExe)) {
-        if (!quiet) Notify(T(S_ERROR), T(S_ERR_NO_CORE), TRUE);
+        wchar_t cfg[MAX_PATH];
+        IniGet(L"Core", L"", cfg, MAX_PATH);
+        if (!cfg[0] && IniGetInt(L"CoreAutoDownload", 1)) {
+            /* fetch mihomo once, then start; failed attempts are retried after a while, not in a loop */
+            if (!g_coreDlBusy && (!g_coreDlFailTick || GetTickCount64() - g_coreDlFailTick >= CORE_RETRY_MS))
+                StartCoreDownload(FALSE);
+        } else if (!quiet) {
+            Notify(T(S_ERROR), T(S_ERR_NO_CORE), TRUE);
+        }
         return FALSE;
     }
     if (!g_profile[0]) {
@@ -894,6 +1114,46 @@ static void RestartCoreIfRunning(void)
     StartCore(FALSE);
     SyncSystemProxy();
     UpdateTray();
+}
+
+static void OnCoreDownloadDone(CoreJob *j)
+{
+    wchar_t msg[512];
+    g_coreDlBusy = FALSE;
+    if (j->result == 1) {
+        BOOL wasRunning = g_coreRunning;
+        if (wasRunning) StopCore();
+        if (MoveFileExW(j->newExe, j->target, MOVEFILE_REPLACE_EXISTING)) {
+            g_coreDlFailTick = 0;
+            Fmt(msg, ARRAYSIZE(msg), T(S_CORE_READY), j->version);
+            Notify(APP_TITLE, msg, FALSE);
+            if (wasRunning) {
+                StartCore(FALSE);
+            } else if (!j->manual && !g_userStopped && g_profile[0]) {
+                wchar_t path[MAX_PATH];
+                ProfilePath(path);
+                if (FileExists(path)) StartCore(FALSE);
+            }
+        } else {
+            FormatWinErr(msg, ARRAYSIZE(msg), GetLastError(), NULL);
+            DeleteFileW(j->newExe);
+            Notify(T(S_CORE_DL_FAILED), msg, TRUE);
+            if (wasRunning) StartCore(FALSE);
+        }
+    } else if (j->result == 2) {
+        g_coreDlFailTick = 0;
+        if (j->manual) {
+            Fmt(msg, ARRAYSIZE(msg), T(S_CORE_UPTODATE), j->version);
+            Notify(APP_TITLE, msg, FALSE);
+        }
+    } else {
+        g_coreDlFailTick = GetTickCount64();
+        Fmt(msg, ARRAYSIZE(msg), L"%ls\n%ls", j->msg, T(S_CORE_DL_HINT));
+        Notify(T(S_CORE_DL_FAILED), msg, TRUE);
+    }
+    SyncSystemProxy();
+    UpdateTray();
+    free(j);
 }
 
 static void OnCoreExit(DWORD gen)
@@ -1285,8 +1545,12 @@ static void StartWebUIDownload(BOOL enableAfter)
     if (g_webuiBusy) return;
     j = (WebUIJob *)calloc(1, sizeof *j);
     if (!j) return;
-    IniGet(L"WebUIUrl", DEFAULT_WEBUI, j->url, ARRAYSIZE(j->url));
-    if (!j->url[0]) lstrcpynW(j->url, DEFAULT_WEBUI, ARRAYSIZE(j->url));
+    {
+        wchar_t url[2048];
+        IniGet(L"WebUIUrl", DEFAULT_WEBUI, url, ARRAYSIZE(url));
+        if (!url[0]) lstrcpynW(url, DEFAULT_WEBUI, ARRAYSIZE(url));
+        GitHubUrl(url, j->url, ARRAYSIZE(j->url));
+    }
     UserAgent(j->ua, ARRAYSIZE(j->ua));
     lstrcpynW(j->dataDir, g_dataDir, MAX_PATH);
     lstrcpynW(j->uiDir, g_uiDir, MAX_PATH);
@@ -1592,9 +1856,13 @@ static void OnCommand(UINT id)
     case ID_OPEN_DATA:
         ShellExecuteW(NULL, L"open", g_dataDir, NULL, NULL, SW_SHOWNORMAL);
         break;
+    case ID_UPDATE_CORE:
+        StartCoreDownload(TRUE);
+        break;
     case ID_START:
     case ID_RESTART:
         g_userStopped = FALSE;
+        g_coreDlFailTick = 0;   /* an explicit start may retry a failed core download right away */
         StopCore();
         StartCore(FALSE);
         SyncSystemProxy();
@@ -1680,6 +1948,8 @@ static void ShowMenu(void)
     } else {
         AppendMenuW(m, MF_STRING, ID_START, T(S_START));
     }
+    AppendMenuW(m, MF_STRING | (g_coreDlBusy ? MF_GRAYED : 0), ID_UPDATE_CORE,
+                g_coreDlBusy ? T(S_CORE_DOWNLOADING) : T(S_UPDATE_CORE));
     AppendMenuW(m, MF_STRING, ID_LOG, T(S_LOG));
     AppendMenuW(m, MF_STRING, ID_SETTINGS, T(S_SETTINGS));
     AppendMenuW(m, MF_STRING, ID_OPEN_DATA, T(S_OPEN_DATA));
@@ -1756,6 +2026,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_APP_WEBUI_DONE:
         OnWebUIDone((WebUIJob *)lp);
+        return 0;
+    case WM_APP_CORE_DL_DONE:
+        OnCoreDownloadDone((CoreJob *)lp);
         return 0;
     case WM_APP_DIR_CHANGED:
         SetTimer(h, TIMER_DEBOUNCE, 800, NULL);
@@ -1906,8 +2179,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int show)
     ProfilePath(path);
     if (g_profile[0] && FileExists(path)) {
         StartCore(FALSE);
-    } else if (!g_profile[0] || !IsSubscription(g_profile)) {
-        Notify(APP_TITLE, T(S_ERR_NO_PROFILE), FALSE);
+    } else {
+        if (!g_profile[0] || !IsSubscription(g_profile)) Notify(APP_TITLE, T(S_ERR_NO_PROFILE), FALSE);
+        /* no profile yet: still fetch the core now, so it is ready once a profile arrives */
+        IniGet(L"Core", L"", path, MAX_PATH);
+        if (!path[0] && IniGetInt(L"CoreAutoDownload", 1) && !FindCore(path)) StartCoreDownload(FALSE);
     }
     /* otherwise the selected subscription hasn't been downloaded yet; the update below starts the core */
 

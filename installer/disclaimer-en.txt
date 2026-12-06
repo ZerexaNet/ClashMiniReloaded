@@ -2,7 +2,7 @@
 
 This software is for learning and technical exchange only. It is a generic process launcher and system-proxy switch; it does not provide, bundle or endorse any proxy server, subscription or node.
 
-It is not affiliated with Clash, mihomo (Clash.Meta) or their developers. You obtain the core and dashboard yourself and must follow their licenses.
+It is not affiliated with Clash, mihomo (Clash.Meta) or their developers. It does not redistribute the core or dashboard; they are downloaded from their official releases onto your machine at your request, and you must follow their licenses (mihomo is GPL-3.0).
 
 You are solely responsible for complying with the laws of your country or region and for any consequences of using this software. The authors and contributors accept no liability for any direct or indirect damages, or legal consequences, arising from the use of or inability to use it.
 
