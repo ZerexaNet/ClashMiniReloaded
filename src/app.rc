@@ -1,0 +1,44 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_APP ICON "app.ico"
+1 24 "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,0,1,0
+ PRODUCTVERSION 0,0,1,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Clash Mini Reloaded"
+      VALUE "FileVersion", "0.0.1"
+      VALUE "InternalName", "ClashMini"
+      VALUE "OriginalFilename", "ClashMini.exe"
+      VALUE "ProductName", "Clash Mini Reloaded"
+      VALUE "ProductVersion", "0.0.1"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+
+IDD_ADDSUB DIALOGEX 0, 0, 300, 96
+STYLE DS_MODALFRAME | DS_SHELLFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_TOPMOST
+CAPTION "Add Subscription"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+  LTEXT         "Name:", IDC_LBL_NAME, 7, 10, 40, 8
+  EDITTEXT      IDC_NAME, 50, 8, 243, 13, ES_AUTOHSCROLL
+  LTEXT         "URL:", IDC_LBL_URL, 7, 29, 40, 8
+  EDITTEXT      IDC_URL, 50, 27, 243, 13, ES_AUTOHSCROLL
+  LTEXT         "", IDC_HINT, 50, 46, 243, 20
+  DEFPUSHBUTTON "OK", IDOK, 189, 75, 50, 14
+  PUSHBUTTON    "Cancel", IDCANCEL, 243, 75, 50, 14
+END

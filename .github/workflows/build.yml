@@ -1,0 +1,75 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build (MSVC)
+        shell: cmd
+        run: build.bat
+
+      - name: Package
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $ver = $env:GITHUB_REF_NAME }
+          else { $ver = "nightly-$($env:GITHUB_SHA.Substring(0,7))" }
+          New-Item -ItemType Directory -Force dist/ClashMini | Out-Null
+          Copy-Item build/ClashMini.exe, README.md, LICENSE dist/ClashMini/
+          New-Item -ItemType Directory -Force dist/ClashMini/core | Out-Null
+          Compress-Archive -Path dist/ClashMini -DestinationPath "dist/ClashMini-$ver-windows-x64.zip"
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClashMini-windows-x64
+          path: dist/*.zip
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClashMini-windows-x64
+          path: dist
+
+      - name: Release (tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Pre-release (rolling "nightly" from main)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          if git tag --points-at "$GITHUB_SHA" | grep -q '^v'; then
+            echo "Commit is tagged; the tag build publishes the release."
+            exit 0
+          fi
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly dist/*.zip \
+            --prerelease --target "$GITHUB_SHA" --title "Nightly ${GITHUB_SHA::7}" \
+            --notes "Automatic build of ${GITHUB_SHA} from main. Not a stable release."
