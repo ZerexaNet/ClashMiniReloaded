@@ -50,8 +50,8 @@ enum {
     S_SETTINGS, S_AUTOSTART, S_EXIT, S_ERROR, S_ERR_NO_CORE, S_ERR_NO_PROFILE,
     S_ERR_PROFILE_MISSING, S_ERR_START, S_CORE_EXITED, S_APPLIED, S_APPLY_FAILED, S_NO_PORT,
     S_NO_UI, S_SUB_FAILED, S_SUB_DONE, S_SUB_DONE_FMT, S_SUB_BUSY, S_NO_SUBS, S_NOT_CLASH,
-    S_ALREADY_RUNNING, S_NO_LOG, S_DLG_TITLE, S_DLG_NAME, S_DLG_URL, S_DLG_HINT, S_OK,
-    S_CANCEL, S_ERR_INPUT, S_COUNT
+    S_ALREADY_RUNNING, S_NO_LOG, S_DLG_TITLE, S_DLG_NAME, S_DLG_URL, S_DLG_HINT, S_BTN_OK,
+    S_BTN_CANCEL, S_ERR_INPUT, S_COUNT
 };
 
 static const wchar_t *const kStrZh[S_COUNT] = {
@@ -95,8 +95,8 @@ static const wchar_t *const kStrZh[S_COUNT] = {
     [S_DLG_NAME] = L"名称：",
     [S_DLG_URL] = L"链接：",
     [S_DLG_HINT] = L"名称留空则使用域名。订阅会保存为 profiles 目录下的 YAML 文件，原样交给内核。",
-    [S_OK] = L"确定",
-    [S_CANCEL] = L"取消",
+    [S_BTN_OK] = L"确定",
+    [S_BTN_CANCEL] = L"取消",
     [S_ERR_INPUT] = L"请输入以 http:// 或 https:// 开头的订阅链接。",
 };
 
@@ -141,8 +141,8 @@ static const wchar_t *const kStrEn[S_COUNT] = {
     [S_DLG_NAME] = L"Name:",
     [S_DLG_URL] = L"URL:",
     [S_DLG_HINT] = L"Leave the name empty to use the domain. The subscription is saved as a YAML file in the profiles folder and handed to the core unchanged.",
-    [S_OK] = L"OK",
-    [S_CANCEL] = L"Cancel",
+    [S_BTN_OK] = L"OK",
+    [S_BTN_CANCEL] = L"Cancel",
     [S_ERR_INPUT] = L"Enter a subscription URL starting with http:// or https://.",
 };
 
@@ -1024,8 +1024,8 @@ static INT_PTR CALLBACK AddSubDlgProc(HWND d, UINT msg, WPARAM wp, LPARAM lp)
         SetDlgItemTextW(d, IDC_LBL_NAME, T(S_DLG_NAME));
         SetDlgItemTextW(d, IDC_LBL_URL, T(S_DLG_URL));
         SetDlgItemTextW(d, IDC_HINT, T(S_DLG_HINT));
-        SetDlgItemTextW(d, IDOK, T(S_OK));
-        SetDlgItemTextW(d, IDCANCEL, T(S_CANCEL));
+        SetDlgItemTextW(d, IDOK, T(S_BTN_OK));
+        SetDlgItemTextW(d, IDCANCEL, T(S_BTN_CANCEL));
         if (OpenClipboard(d)) {   /* prefill a URL from the clipboard */
             HANDLE h = GetClipboardData(CF_UNICODETEXT);
             const wchar_t *txt = h ? (const wchar_t *)GlobalLock(h) : NULL;
