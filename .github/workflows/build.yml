@@ -11,15 +11,23 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
       - name: Build (MSVC)
-        shell: cmd
-        run: build.bat
+        shell: pwsh
+        run: |
+          cmd /c build.bat 2>&1 | Tee-Object -Variable out
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            # surface compiler / rc / linker errors as annotations
+            $out | Select-String -Pattern 'error|fatal|warning C4013|unresolved' |
+              Select-Object -First 30 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit $code
+          }
 
       - name: Package
         shell: pwsh
@@ -47,7 +55,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
