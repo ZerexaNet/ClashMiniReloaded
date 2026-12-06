@@ -1,12 +1,13 @@
 #include <windows.h>
 #include "resource.h"
+#include "version.h"
 
 IDI_APP ICON "app.ico"
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,0,1,0
- PRODUCTVERSION 0,0,1,0
+ FILEVERSION APP_VER_MAJOR,APP_VER_MINOR,APP_VER_PATCH,0
+ PRODUCTVERSION APP_VER_MAJOR,APP_VER_MINOR,APP_VER_PATCH,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -15,11 +16,11 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "FileDescription", "Clash Mini Reloaded"
-      VALUE "FileVersion", "0.0.1"
+      VALUE "FileVersion", APP_VER_STR
       VALUE "InternalName", "ClashMini"
       VALUE "OriginalFilename", "ClashMini.exe"
       VALUE "ProductName", "Clash Mini Reloaded"
-      VALUE "ProductVersion", "0.0.1"
+      VALUE "ProductVersion", APP_VER_STR
     END
   END
   BLOCK "VarFileInfo"

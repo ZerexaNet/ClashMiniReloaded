@@ -1,0 +1,11 @@
+﻿Disclaimer
+
+This software is for learning and technical exchange only. It is a generic process launcher and system-proxy switch; it does not provide, bundle or endorse any proxy server, subscription or node.
+
+It is not affiliated with Clash, mihomo (Clash.Meta) or their developers. You obtain the core and dashboard yourself and must follow their licenses.
+
+You are solely responsible for complying with the laws of your country or region and for any consequences of using this software. The authors and contributors accept no liability for any direct or indirect damages, or legal consequences, arising from the use of or inability to use it.
+
+The software is provided "as is", without warranty of any kind (see sections 6 and 7 of the MPL-2.0).
+
+By continuing the installation you confirm that you have read and agree to this disclaimer. If you do not agree, cancel the installation.

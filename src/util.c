@@ -161,3 +161,36 @@ BOOL EndsWithI(const wchar_t *s, const wchar_t *suffix)
     size_t a = wcslen(s), b = wcslen(suffix);
     return a >= b && !_wcsicmp(s + a - b, suffix);
 }
+
+BOOL DirExists(const wchar_t *path)
+{
+    DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+/* Deletes a directory and everything below it. Junctions are removed, not followed. */
+BOOL RemoveTree(const wchar_t *dir)
+{
+    wchar_t pat[MAX_PATH], p[MAX_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    if (!DirExists(dir)) return TRUE;
+    PathJoin(pat, MAX_PATH, dir, L"*");
+    h = FindFirstFileW(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+            PathJoin(p, MAX_PATH, dir, fd.cFileName);
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                RemoveTree(p);
+            } else if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                RemoveDirectoryW(p);
+            } else {
+                SetFileAttributesW(p, FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(p);
+            }
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    return RemoveDirectoryW(dir);
+}
