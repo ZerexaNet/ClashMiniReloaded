@@ -107,6 +107,16 @@ make CC=x86_64-w64-mingw32-gcc WINDRES=x86_64-w64-mingw32-windres
 
 产物在 `build\ClashMini.exe`。图标由 `tools\make-icon.ps1` 生成。
 
+## 免责声明
+
+- 本项目仅供学习与技术交流使用，是一个通用的进程启动与系统代理设置工具，不提供、不内置、也不推荐任何代理服务器、订阅或节点。
+- 本项目与 Clash、mihomo (Clash.Meta) 及其开发者没有任何关联。内核需由用户自行获取，请遵守其各自的许可协议。
+- 使用者应遵守所在国家和地区的法律法规，自行承担使用本软件的一切后果。因使用或无法使用本软件造成的任何直接或间接损失，以及由此引发的法律责任，作者及贡献者概不负责。
+- 本软件按“原样”提供，不附带任何明示或暗示的担保（详见 MPL-2.0 第 6、7 条）。
+- 下载、使用本软件即表示你已阅读并同意本声明；如不同意，请立即停止使用并删除。
+
+**Disclaimer.** This project is for learning and technical exchange only. It is a generic launcher and system-proxy switch; it does not provide or endorse any proxy service. It is not affiliated with Clash or mihomo. You are solely responsible for complying with the laws of your jurisdiction and for any consequences of using it. The software is provided "as is", without warranty of any kind, and the authors accept no liability for any damages or legal consequences arising from its use.
+
 ## License
 
 MPL-2.0
